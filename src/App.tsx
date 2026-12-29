@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Globe from 'globe.gl';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -13,7 +13,18 @@ const cities:City[] = [
  {name:'倫敦',country:'英國',lat:51.5072,lng:-0.1276,timezone:'Europe/London'},
  {name:'紐約',country:'美國',lat:40.7128,lng:-74.006,timezone:'America/New_York'}
 ];
-const weatherCode=(code:number)=> code===0?'晴朗':code<=2?'多雲':code===3?'陰天':code>=51&&code<=67?'降雨':code>=71&&code<=77?'降雪':code>=95?'雷雨':'天氣變化';
+const weatherCode=(code:number)=> code===0?'晴朗':code<=2?'多雲':code===3?'陰天':code===45||code===48?'有霧':code>=51&&code<=67?'降雨':code>=71&&code<=77?'降雪':code>=80&&code<=82?'陣雨':code>=95?'雷雨':'天氣變化';
+function zonedNewYear(year:number,timezone:string){
+ let guess=Date.UTC(year+1,0,1);
+ const fmt=new Intl.DateTimeFormat('en-US',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+ for(let i=0;i<3;i++){
+  const parts=fmt.formatToParts(new Date(guess));
+  const get=(type:string)=>Number(parts.find(p=>p.type===type)?.value||0);
+  const represented=Date.UTC(get('year'),get('month')-1,get('day'),get('hour'),get('minute'),get('second'));
+  guess=Date.UTC(year+1,0,1)-(represented-guess);
+ }
+ return guess;
+}
 function GlobeView({onCity}:{onCity:(c:City)=>void}) {
  const host=useRef<HTMLDivElement>(null);
  useEffect(()=>{
@@ -42,7 +53,7 @@ export default function App(){
  const [liveOpen,setLiveOpen]=useState(false);
  const [selectedLive,setSelectedLive]=useState('新竹城市即時影像');
  const [menu,setMenu]=useState(false);
- const pickCity=(c:City)=>{setCity(c);setWeather(null);};
+ const pickCity=useCallback((c:City)=>{setCity(c);setWeather(null);},[]);
  useEffect(()=>{
   let active=true; setWeatherBusy(true);
   fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=${encodeURIComponent(city.timezone)}&forecast_days=5`)
@@ -51,13 +62,15 @@ export default function App(){
   return()=>{active=false};
  },[city]);
  useEffect(()=>{
-  const update=()=>{const now=new Date();setLocalTime(new Intl.DateTimeFormat('zh-TW',{timeZone:city.timezone,dateStyle:'medium',timeStyle:'medium'}).format(now));
-   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:city.timezone,year:'numeric'}).formatToParts(now);const year=Number(parts.find(p=>p.type==='year')?.value||now.getFullYear());
-   const next=Date.parse(new Intl.DateTimeFormat('en-US',{timeZone:city.timezone,year:'numeric'}).format(new Date(year+1,0,1))+' UTC');
-   const target=new Date(new Date().toLocaleString('en-US',{timeZone:city.timezone}));const newYear=new Date(target.getFullYear()+1,0,1,0,0,0);const ms=newYear.getTime()-target.getTime();
+  const update=()=>{
+   const now=new Date();
+   setLocalTime(new Intl.DateTimeFormat('zh-TW',{timeZone:city.timezone,dateStyle:'medium',timeStyle:'medium'}).format(now));
+   const year=Number(new Intl.DateTimeFormat('en-US',{timeZone:city.timezone,year:'numeric'}).format(now));
+   const ms=zonedNewYear(year,city.timezone)-now.getTime();
    const days=Math.max(0,Math.floor(ms/86400000)),hours=Math.max(0,Math.floor(ms/3600000)%24),mins=Math.max(0,Math.floor(ms/60000)%60),secs=Math.max(0,Math.floor(ms/1000)%60);
    setCountdown(`${days}天 ${String(hours).padStart(2,'0')}:${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`);
-  };update();const t=setInterval(update,1000);return()=>clearInterval(t);
+  };
+  update();const t=setInterval(update,1000);return()=>clearInterval(t);
  },[city]);
  const greet=()=>{if(!voice||spoken)return; if('speechSynthesis'in window){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance('玩家你好，歡迎來到 Earth Online。'));}setSpoken(true);};
  useEffect(()=>{if(voice)greet();else setSpoken(false)},[voice]);
