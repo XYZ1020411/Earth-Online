@@ -16,3 +16,14 @@
 .official-links a{padding:7px 2px;color:#91b8d0}
 .official-links a:hover,.source-link:hover{text-decoration:underline}
 @media(max-width:480px){.live-camera-list{grid-template-columns:1fr}.stream-frame-head{align-items:flex-start;gap:8px;flex-direction:column}}
+
+/* Detailed tiled 3D globe and mobile-friendly zoom controls */
+.maplibre-globe{position:relative;isolation:isolate;background:#06101d}
+.maplibregl-map{font-family:'Noto Sans TC',sans-serif}
+.maplibregl-ctrl-group{background:#0d2235!important;border:1px solid #31516a!important;box-shadow:0 4px 16px #0007!important}
+.maplibregl-ctrl-group button{background-color:transparent!important}
+.maplibregl-ctrl-group button span{filter:invert(1) sepia(.2) saturate(2) hue-rotate(155deg)}
+.maplibregl-ctrl-attrib{background:#071522d9!important;color:#a8c4d8!important}
+.maplibregl-ctrl-attrib a{color:#79dfff!important}
+.maplibregl-ctrl-bottom-right{max-width:75%;font-size:9px}
+@media(max-width:650px){.maplibregl-ctrl-top-right{top:54px;right:8px}.maplibregl-ctrl-bottom-right{font-size:8px}}
