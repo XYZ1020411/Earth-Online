@@ -46,7 +46,7 @@ function GlobeView({onCity,city}:{onCity:(c:City)=>void;city:City}) {
     layers:[{id:'osm-raster',type:'raster',source:'osm',minzoom:0,maxzoom:19}],
     sky:{'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,1,7,0]}
    },
-   center:[city.lng,city.lat],zoom:1.55,minZoom:0,maxZoom:19,maxPitch:70,attributionControl:true,cooperativeGestures:true
+   center:[city.lng,city.lat],zoom:1.55,minZoom:0,maxZoom:19,maxPitch:70,cooperativeGestures:true
   });
   mapRef.current=map;
   map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:true,visualizePitch:true}),'top-right');
