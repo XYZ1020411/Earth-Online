@@ -1,0 +1,83 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Globe from 'globe.gl';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import { CloudSun, Globe2, Map as MapIcon, Radio, CalendarDays, Volume2, VolumeX, Users, Compass, MessageCircle, Search, Menu, Sun, Wind, Droplets, Clock3 } from 'lucide-react';
+
+type City = { name:string; country:string; lat:number; lng:number; timezone:string };
+const cities:City[] = [
+ {name:'新竹市',country:'台灣',lat:24.8047,lng:120.9714,timezone:'Asia/Taipei'},
+ {name:'台北市',country:'台灣',lat:25.033,lng:121.5654,timezone:'Asia/Taipei'},
+ {name:'東京',country:'日本',lat:35.6762,lng:139.6503,timezone:'Asia/Tokyo'},
+ {name:'雪梨',country:'澳洲',lat:-33.8688,lng:151.2093,timezone:'Australia/Sydney'},
+ {name:'倫敦',country:'英國',lat:51.5072,lng:-0.1276,timezone:'Europe/London'},
+ {name:'紐約',country:'美國',lat:40.7128,lng:-74.006,timezone:'America/New_York'}
+];
+const weatherCode=(code:number)=> code===0?'晴朗':code<=2?'多雲':code===3?'陰天':code>=51&&code<=67?'降雨':code>=71&&code<=77?'降雪':code>=95?'雷雨':'天氣變化';
+function GlobeView({onCity}:{onCity:(c:City)=>void}) {
+ const host=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(!host.current)return;
+  const globe=Globe()(host.current).globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg').backgroundColor('#050b16').pointsData(cities).pointLat('lat').pointLng('lng').pointColor(()=>'#57e3ff').pointAltitude(.025).pointRadius(.45).pointLabel((d:any)=>d.name).onPointClick((d:any)=>onCity(d));
+  globe.controls().autoRotate=true; globe.controls().autoRotateSpeed=.35;
+  const resize=()=>globe.width(host.current?.clientWidth||600).height(host.current?.clientHeight||500);
+  resize(); window.addEventListener('resize',resize);
+  return()=>{window.removeEventListener('resize',resize);host.current?.replaceChildren();};
+ },[onCity]);
+ return <div className="globe-canvas" ref={host}/>;
+}
+function Recenter({city}:{city:City}) { const map=useMap(); useEffect(()=>{map.flyTo([city.lat,city.lng],11,{duration:1.2});},[city,map]); return null; }
+export default function App(){
+ const [view,setView]=useState<'3d'|'2d'>('3d');
+ const [city,setCity]=useState<City>(cities[0]);
+ const [weather,setWeather]=useState<any>(null);
+ const [forecast,setForecast]=useState<any[]>([]);
+ const [weatherBusy,setWeatherBusy]=useState(false);
+ const [voice,setVoice]=useState(false);
+ const [spoken,setSpoken]=useState(false);
+ const [tab,setTab]=useState('探索');
+ const [query,setQuery]=useState('');
+ const [countdown,setCountdown]=useState('');
+ const [localTime,setLocalTime]=useState('');
+ const [liveOpen,setLiveOpen]=useState(false);
+ const [selectedLive,setSelectedLive]=useState('新竹城市即時影像');
+ const [menu,setMenu]=useState(false);
+ const pickCity=(c:City)=>{setCity(c);setWeather(null);};
+ useEffect(()=>{
+  let active=true; setWeatherBusy(true);
+  fetch(`https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=${encodeURIComponent(city.timezone)}&forecast_days=5`)
+   .then(r=>{if(!r.ok)throw new Error('weather');return r.json()}).then(d=>{if(active){setWeather(d.current);setForecast((d.daily?.time||[]).map((date:string,i:number)=>({date,code:d.daily.weather_code[i],max:d.daily.temperature_2m_max[i],min:d.daily.temperature_2m_min[i],rain:d.daily.precipitation_probability_max[i]})));}})
+   .catch(()=>{if(active){setWeather(null);setForecast([])}}).finally(()=>active&&setWeatherBusy(false));
+  return()=>{active=false};
+ },[city]);
+ useEffect(()=>{
+  const update=()=>{const now=new Date();setLocalTime(new Intl.DateTimeFormat('zh-TW',{timeZone:city.timezone,dateStyle:'medium',timeStyle:'medium'}).format(now));
+   const parts=new Intl.DateTimeFormat('en-CA',{timeZone:city.timezone,year:'numeric'}).formatToParts(now);const year=Number(parts.find(p=>p.type==='year')?.value||now.getFullYear());
+   const next=Date.parse(new Intl.DateTimeFormat('en-US',{timeZone:city.timezone,year:'numeric'}).format(new Date(year+1,0,1))+' UTC');
+   const target=new Date(new Date().toLocaleString('en-US',{timeZone:city.timezone}));const newYear=new Date(target.getFullYear()+1,0,1,0,0,0);const ms=newYear.getTime()-target.getTime();
+   const days=Math.max(0,Math.floor(ms/86400000)),hours=Math.max(0,Math.floor(ms/3600000)%24),mins=Math.max(0,Math.floor(ms/60000)%60),secs=Math.max(0,Math.floor(ms/1000)%60);
+   setCountdown(`${days}天 ${String(hours).padStart(2,'0')}:${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`);
+  };update();const t=setInterval(update,1000);return()=>clearInterval(t);
+ },[city]);
+ const greet=()=>{if(!voice||spoken)return; if('speechSynthesis'in window){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance('玩家你好，歡迎來到 Earth Online。'));}setSpoken(true);};
+ useEffect(()=>{if(voice)greet();else setSpoken(false)},[voice]);
+ const filtered=cities.filter(c=>(c.name+c.country).includes(query));
+ const weatherLabel=weather?weatherCode(weather.weather_code):'等待天氣資料';
+ const liveItems=['新竹城市即時影像','台北城市即時影像','東京城市即時影像'];
+ return <div className="app-shell">
+  <header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setMenu(!menu)}><Menu/></button><div className="brand"><div className="brand-mark"><Globe2/></div><div><b>EARTH ONLINE</b><small>ONE PLANET · MANY STORIES</small></div></div><div className="top-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜尋城市、國家..." />{query&&<div className="search-results">{filtered.map(c=><button key={c.name} onClick={()=>{pickCity(c);setQuery('')}}>{c.name} · {c.country}</button>)}</div>}</div><div className="top-actions"><span className="online"><i/> WORLD ONLINE</span><button className="icon-btn" title="語音問候" onClick={()=>setVoice(!voice)}>{voice?<Volume2/>:<VolumeX/>}</button><div className="avatar">E</div></div></header>
+  <div className="layout">
+   <aside className={menu?'sidebar show':'sidebar'}><div className="side-label">WORLD</div>{[['探索',Compass],['地球地圖',MapIcon],['即時直播',Radio],['跨年活動',CalendarDays],['天氣中心',CloudSun],['社群交流',MessageCircle],['玩家列表',Users]].map(([name,Icon]:any)=><button key={name} className={tab===name?'nav-item active':'nav-item'} onClick={()=>{setTab(name);setMenu(false);if(name==='地球地圖')setView('2d');if(name==='探索')setView('3d');if(name==='即時直播')setLiveOpen(true)}}><Icon size={18}/>{name}</button>)}<div className="sidebar-bottom"><div className="mini-status"><span className="pulse"/>系統運作中</div><small>EARTH ONLINE · ALPHA</small></div></aside>
+   <main className="main-content"><div className="welcome-row"><div><div className="eyebrow">YOUR WORLD, CONNECTED</div><h1>探索地球，連結世界。</h1><p>從新竹出發，探索每一座城市的即時脈動。</p></div><div className="view-switch"><button className={view==='3d'?'selected':''} onClick={()=>setView('3d')}><Globe2 size={16}/> 3D 地球</button><button className={view==='2d'?'selected':''} onClick={()=>setView('2d')}><MapIcon size={16}/> 2D 地圖</button></div></div>
+    <section className="world-card"><div className="world-head"><div><span className="live-dot"/> LIVE WORLD VIEW <span className="muted">· {city.name}, {city.country}</span></div><span className="coords">{city.lat.toFixed(3)}°N / {city.lng.toFixed(3)}°E</span></div>{view==='3d'?<GlobeView onCity={pickCity}/>:<MapContainer center={[city.lat,city.lng]} zoom={7} scrollWheelZoom className="map-view"><TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{cities.map(c=><Marker key={c.name} position={[c.lat,c.lng]} eventHandlers={{click:()=>pickCity(c)}}><Popup>{c.name} · {c.country}</Popup></Marker>)}<Recenter city={city}/></MapContainer>}<div className="world-overlay"><span><Globe2 size={14}/> {view==='3d'?'INTERACTIVE 3D GLOBE':'INTERACTIVE MAP'}</span><span>點擊城市標記探索</span></div></section>
+    <div className="section-heading"><div><span className="eyebrow">CITY INTELLIGENCE</span><h2>{city.name} 城市資訊</h2></div><select value={city.name} onChange={e=>pickCity(cities.find(c=>c.name===e.target.value)!)}>{cities.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select></div>
+    <div className="info-grid"><section className="panel weather-panel"><div className="panel-title"><div><CloudSun size={18}/> 即時天氣</div><span className="live-tag">LIVE</span></div>{weatherBusy?<div className="loading">正在取得天氣資料…</div>:weather?<><div className="weather-main"><div><strong>{Math.round(weather.temperature_2m)}°</strong><span>{weatherLabel}</span></div><Sun size={46}/></div><div className="weather-stats"><div><Droplets/><span>濕度</span><b>{weather.relative_humidity_2m}%</b></div><div><Wind/><span>風速</span><b>{weather.wind_speed_10m} km/h</b></div><div><CloudSun/><span>體感</span><b>{Math.round(weather.apparent_temperature)}°C</b></div></div></>:<div className="loading">天氣資料暫時無法載入</div>}</section>
+    <section className="panel forecast-panel"><div className="panel-title"><div><CalendarDays size={18}/> 未來五天天氣預測</div><span className="muted">FORECAST</span></div><div className="forecast-list">{forecast.map((f,i)=><div className="forecast-day" key={f.date}><span>{i===0?'今天':new Date(f.date+'T00:00:00').toLocaleDateString('zh-TW',{weekday:'short'})}</span><span className="forecast-icon">{f.code===0?'☀':f.code<=3?'☁':'🌧'}</span><b>{Math.round(f.max)}°</b><span className="muted">{Math.round(f.min)}°</span><small>{f.rain}%</small></div>)}</div></section></div>
+    <div className="info-grid lower-grid"><section className="panel newyear-panel"><div className="panel-title"><div><CalendarDays size={18}/> 全球跨年倒數</div><span className="live-tag">TIME ZONE</span></div><div className="city-clock"><div><small>{city.name} 當地時間</small><b>{localTime}</b></div><Clock3 size={24}/></div><div className="countdown-label">距離當地下一個新年</div><div className="countdown">{countdown||'載入中…'}</div><p>跨年時刻將依城市時區各自觸發，後續可加入全球煙火直播與跨年聊天室。</p></section>
+    <section className="panel live-panel"><div className="panel-title"><div><Radio size={18}/> 地球即時直播</div><span className="muted">PUBLIC STREAMS</span></div><div className="live-preview"><div className="broadcast-icon"><Radio size={26}/></div><div><b>探索世界各地的即時影像</b><small>直播來源需經授權或使用公開播放嵌入。</small></div></div><button className="primary-btn" onClick={()=>setLiveOpen(true)}>開啟直播探索</button></section></div>
+    <footer>EARTH ONLINE <span>·</span> 探索世界，從此刻開始。 <span className="footer-right">Weather data: Open-Meteo · Map: OpenStreetMap</span></footer>
+   </main>
+  </div>
+  {liveOpen&&<div className="modal-backdrop" onClick={()=>setLiveOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><Radio/> <b>地球即時直播</b></div><button className="icon-btn" onClick={()=>setLiveOpen(false)}>×</button></div><p className="muted">選擇城市查看可用的公開直播。此版本先建立直播入口，尚未配置已驗證的直播串流網址。</p>{liveItems.map(item=><button className="live-choice" key={item} onClick={()=>setSelectedLive(item)}>{item}<span>{selectedLive===item?'已選取':'選擇'}</span></button>)}<div className="stream-placeholder"><Radio size={28}/><b>{selectedLive}</b><small>尚未設定授權直播來源</small></div></div></div>}
+ </div>;
+}
