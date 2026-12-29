@@ -13,6 +13,12 @@ const cities:City[] = [
  {name:'倫敦',country:'英國',lat:51.5072,lng:-0.1276,timezone:'Europe/London'},
  {name:'紐約',country:'美國',lat:40.7128,lng:-74.006,timezone:'America/New_York'}
 ];
+const governmentCameras=[
+ {id:'68190',name:'台68線 20.9K',detail:'竹東端往竹東交流道',lat:24.783,lng:121.046,url:'https://cctvn.freeway.gov.tw/abs2mjpg/bmjpg?camera=68190'},
+ {id:'69200',name:'台68線 23.0K',detail:'竹東端往竹東交流道',lat:24.776,lng:121.067,url:'https://cctvn.freeway.gov.tw/abs2mjpg/bmjpg?camera=69200'},
+ {id:'69220',name:'台68線 5.9K',detail:'新竹二交流道往新竹一交流道',lat:24.807,lng:120.976,url:'https://cctvn.freeway.gov.tw/abs2mjpg/bmjpg?camera=69220'},
+ {id:'69050',name:'台68線 7.2K',detail:'新竹二交流道往新竹一交流道',lat:24.805,lng:120.989,url:'https://cctvn.freeway.gov.tw/abs2mjpg/bmjpg?camera=69050'}
+];
 const weatherCode=(code:number)=> code===0?'晴朗':code<=2?'多雲':code===3?'陰天':code===45||code===48?'有霧':code>=51&&code<=67?'降雨':code>=71&&code<=77?'降雪':code>=80&&code<=82?'陣雨':code>=95?'雷雨':'天氣變化';
 function zonedNewYear(year:number,timezone:string){
  let guess=Date.UTC(year+1,0,1);
@@ -51,7 +57,7 @@ export default function App(){
  const [countdown,setCountdown]=useState('');
  const [localTime,setLocalTime]=useState('');
  const [liveOpen,setLiveOpen]=useState(false);
- const [selectedLive,setSelectedLive]=useState('新竹城市即時影像');
+ const [selectedLive,setSelectedLive]=useState('69220');\n const [streamError,setStreamError]=useState(false);
  const [menu,setMenu]=useState(false);
  const pickCity=useCallback((c:City)=>{setCity(c);setWeather(null);},[]);
  useEffect(()=>{
@@ -76,7 +82,7 @@ export default function App(){
  useEffect(()=>{if(voice)greet();else setSpoken(false)},[voice]);
  const filtered=cities.filter(c=>(c.name+c.country).includes(query));
  const weatherLabel=weather?weatherCode(weather.weather_code):'等待天氣資料';
- const liveItems=['新竹城市即時影像','台北城市即時影像','東京城市即時影像'];
+ const selectedCamera=governmentCameras.find(c=>c.id===selectedLive)||governmentCameras[0];
  return <div className="app-shell">
   <header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setMenu(!menu)}><Menu/></button><div className="brand"><div className="brand-mark"><Globe2/></div><div><b>EARTH ONLINE</b><small>ONE PLANET · MANY STORIES</small></div></div><div className="top-search"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜尋城市、國家..." />{query&&<div className="search-results">{filtered.map(c=><button key={c.name} onClick={()=>{pickCity(c);setQuery('')}}>{c.name} · {c.country}</button>)}</div>}</div><div className="top-actions"><span className="online"><i/> WORLD ONLINE</span><button className="icon-btn" title="語音問候" onClick={()=>setVoice(!voice)}>{voice?<Volume2/>:<VolumeX/>}</button><div className="avatar">E</div></div></header>
   <div className="layout">
@@ -91,6 +97,6 @@ export default function App(){
     <footer>EARTH ONLINE <span>·</span> 探索世界，從此刻開始。 <span className="footer-right">Weather data: Open-Meteo · Map: OpenStreetMap</span></footer>
    </main>
   </div>
-  {liveOpen&&<div className="modal-backdrop" onClick={()=>setLiveOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><Radio/> <b>地球即時直播</b></div><button className="icon-btn" onClick={()=>setLiveOpen(false)}>×</button></div><p className="muted">選擇城市查看可用的公開直播。此版本先建立直播入口，尚未配置已驗證的直播串流網址。</p>{liveItems.map(item=><button className="live-choice" key={item} onClick={()=>setSelectedLive(item)}>{item}<span>{selectedLive===item?'已選取':'選擇'}</span></button>)}<div className="stream-placeholder"><Radio size={28}/><b>{selectedLive}</b><small>尚未設定授權直播來源</small></div></div></div>}
+  {liveOpen&&<div className="modal-backdrop" onClick={()=>setLiveOpen(false)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="modal-head"><div><Radio/> <b>地球即時直播</b></div><button className="icon-btn" onClick={()=>setLiveOpen(false)}>×</button></div><p className="muted">政府公開路況影像。選擇攝影機後直接載入交通部高速公路局 MJPEG 影像；若來源暫停或瀏覽器無法顯示，可開啟官方來源頁面。</p><div className="live-camera-list">{governmentCameras.map(camera=><button className={selectedLive===camera.id?'live-choice selected-camera':'live-choice'} key={camera.id} onClick={()=>{setSelectedLive(camera.id);setStreamError(false)}}><span><b>{camera.name}</b><small>{camera.detail}</small></span><span>{selectedLive===camera.id?'觀看中':'開啟'}</span></button>)}</div><div className="stream-frame"><div className="stream-frame-head"><b>{selectedCamera.name} · 政府公開影像</b><span className="live-tag">OFFICIAL SOURCE</span></div>{streamError?<div className="stream-placeholder"><Radio size={28}/><b>影像暫時無法內嵌顯示</b><small>請使用下方官方來源連結查看</small></div>:<img key={selectedCamera.id} src={selectedCamera.url} alt={selectedCamera.name+' 即時影像'} onError={()=>setStreamError(true)}/>}<a className="source-link" href={selectedCamera.url} target="_blank" rel="noreferrer">在新頁面開啟原始影像 ↗</a></div><div className="official-links"><a href="https://data.gov.tw/dataset/177858" target="_blank" rel="noreferrer">新竹市消防局：16處車行地下道視訊資料</a><a href="https://fhyv.wra.gov.tw/fhyv2/monitor/cctv" target="_blank" rel="noreferrer">水利署：全台防災即時影像</a><a href="https://1968.freeway.gov.tw/" target="_blank" rel="noreferrer">高速公路1968官方路況平台</a></div></div></div>}
  </div>;
 }
