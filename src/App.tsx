@@ -57,7 +57,8 @@ export default function App(){
  const [countdown,setCountdown]=useState('');
  const [localTime,setLocalTime]=useState('');
  const [liveOpen,setLiveOpen]=useState(false);
- const [selectedLive,setSelectedLive]=useState('69220');\n const [streamError,setStreamError]=useState(false);
+ const [selectedLive,setSelectedLive]=useState('69220');
+ const [streamError,setStreamError]=useState(false);
  const [menu,setMenu]=useState(false);
  const pickCity=useCallback((c:City)=>{setCity(c);setWeather(null);},[]);
  useEffect(()=>{
