@@ -18,7 +18,7 @@ function GlobeView({onCity}:{onCity:(c:City)=>void}) {
  const host=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   if(!host.current)return;
-  const globe=Globe()(host.current).globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg').backgroundColor('#050b16').pointsData(cities).pointLat('lat').pointLng('lng').pointColor(()=>'#57e3ff').pointAltitude(.025).pointRadius(.45).pointLabel((d:any)=>d.name).onPointClick((d:any)=>onCity(d));
+  const globe=new Globe(host.current).globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg').backgroundColor('#050b16').pointsData(cities).pointLat('lat').pointLng('lng').pointColor(()=>'#57e3ff').pointAltitude(.025).pointRadius(.45).pointLabel((d:any)=>d.name).onPointClick((d:any)=>onCity(d));
   globe.controls().autoRotate=true; globe.controls().autoRotateSpeed=.35;
   const resize=()=>globe.width(host.current?.clientWidth||600).height(host.current?.clientHeight||500);
   resize(); window.addEventListener('resize',resize);
