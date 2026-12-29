@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Globe from 'globe.gl';
+import maplibregl from 'maplibre-gl';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
-import L from 'leaflet';
 import { CloudSun, Globe2, Map as MapIcon, Radio, CalendarDays, Volume2, VolumeX, Users, Compass, MessageCircle, Search, Menu, Sun, Wind, Droplets, Clock3 } from 'lucide-react';
 
 type City = { name:string; country:string; lat:number; lng:number; timezone:string };
@@ -31,17 +30,39 @@ function zonedNewYear(year:number,timezone:string){
  }
  return guess;
 }
-function GlobeView({onCity}:{onCity:(c:City)=>void}) {
+function GlobeView({onCity,city}:{onCity:(c:City)=>void;city:City}) {
  const host=useRef<HTMLDivElement>(null);
+ const mapRef=useRef<maplibregl.Map|null>(null);
+ const onCityRef=useRef(onCity);
+ onCityRef.current=onCity;
  useEffect(()=>{
   if(!host.current)return;
-  const globe=new Globe(host.current).globeImageUrl('//unpkg.com/three-globe/example/img/earth-blue-marble.jpg').backgroundColor('#050b16').pointsData(cities).pointLat('lat').pointLng('lng').pointColor(()=>'#57e3ff').pointAltitude(.025).pointRadius(.45).pointLabel((d:any)=>d.name).onPointClick((d:any)=>onCity(d));
-  globe.controls().autoRotate=true; globe.controls().autoRotateSpeed=.35;
-  const resize=()=>globe.width(host.current?.clientWidth||600).height(host.current?.clientHeight||500);
-  resize(); window.addEventListener('resize',resize);
-  return()=>{window.removeEventListener('resize',resize);host.current?.replaceChildren();};
- },[onCity]);
- return <div className="globe-canvas" ref={host}/>;
+  const map=new maplibregl.Map({
+   container:host.current,
+   style:{
+    version:8,
+    projection:{type:'globe'},
+    sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,minzoom:0,maxzoom:19,attribution:'© OpenStreetMap contributors'}},
+    layers:[{id:'osm-raster',type:'raster',source:'osm',minzoom:0,maxzoom:19}],
+    sky:{'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,5,1,7,0]}
+   },
+   center:[city.lng,city.lat],zoom:1.55,minZoom:0,maxZoom:19,maxPitch:70,attributionControl:true,cooperativeGestures:true
+  });
+  mapRef.current=map;
+  map.addControl(new maplibregl.NavigationControl({showCompass:true,showZoom:true,visualizePitch:true}),'top-right');
+  map.on('load',()=>{
+   map.addSource('city-points',{type:'geojson',data:{type:'FeatureCollection',features:cities.map(c=>({type:'Feature',properties:{name:c.name,country:c.country},geometry:{type:'Point',coordinates:[c.lng,c.lat]}}))}});
+   map.addLayer({id:'city-points',type:'circle',source:'city-points',paint:{'circle-radius':['interpolate',['linear'],['zoom'],1,3,6,6,12,9],'circle-color':'#57e3ff','circle-stroke-color':'#e5fbff','circle-stroke-width':1.5,'circle-opacity':0.95}});
+   map.addLayer({id:'city-labels',type:'symbol',source:'city-points',layout:{'text-field':['get','name'],'text-font':['Open Sans Semibold','Arial Unicode MS Regular'],'text-size':['interpolate',['linear'],['zoom'],1,10,7,13],'text-offset':[0,1.2],'text-allow-overlap':false},paint:{'text-color':'#e6f8ff','text-halo-color':'#071522','text-halo-width':1.5}});
+   map.on('click','city-points',e=>{const name=String(e.features?.[0]?.properties?.name||'');const found=cities.find(c=>c.name===name);if(found)onCityRef.current(found);});
+   map.on('mouseenter','city-points',()=>{map.getCanvas().style.cursor='pointer';});
+   map.on('mouseleave','city-points',()=>{map.getCanvas().style.cursor='';});
+  });
+  const resize=()=>map.resize();window.addEventListener('resize',resize);
+  return()=>{window.removeEventListener('resize',resize);map.remove();mapRef.current=null;};
+ },[]);
+ useEffect(()=>{const map=mapRef.current;if(!map)return;map.flyTo({center:[city.lng,city.lat],zoom:Math.max(map.getZoom(),5.2),duration:1400,essential:true});},[city]);
+ return <div className="globe-canvas maplibre-globe" ref={host}/>;
 }
 function Recenter({city}:{city:City}) { const map=useMap(); useEffect(()=>{map.flyTo([city.lat,city.lng],11,{duration:1.2});},[city,map]); return null; }
 export default function App(){
@@ -89,7 +110,7 @@ export default function App(){
   <div className="layout">
    <aside className={menu?'sidebar show':'sidebar'}><div className="side-label">WORLD</div>{[['探索',Compass],['地球地圖',MapIcon],['即時直播',Radio],['跨年活動',CalendarDays],['天氣中心',CloudSun],['社群交流',MessageCircle],['玩家列表',Users]].map(([name,Icon]:any)=><button key={name} className={tab===name?'nav-item active':'nav-item'} onClick={()=>{setTab(name);setMenu(false);if(name==='地球地圖')setView('2d');if(name==='探索')setView('3d');if(name==='即時直播')setLiveOpen(true)}}><Icon size={18}/>{name}</button>)}<div className="sidebar-bottom"><div className="mini-status"><span className="pulse"/>系統運作中</div><small>EARTH ONLINE · ALPHA</small></div></aside>
    <main className="main-content"><div className="welcome-row"><div><div className="eyebrow">YOUR WORLD, CONNECTED</div><h1>探索地球，連結世界。</h1><p>從新竹出發，探索每一座城市的即時脈動。</p></div><div className="view-switch"><button className={view==='3d'?'selected':''} onClick={()=>setView('3d')}><Globe2 size={16}/> 3D 地球</button><button className={view==='2d'?'selected':''} onClick={()=>setView('2d')}><MapIcon size={16}/> 2D 地圖</button></div></div>
-    <section className="world-card"><div className="world-head"><div><span className="live-dot"/> LIVE WORLD VIEW <span className="muted">· {city.name}, {city.country}</span></div><span className="coords">{city.lat.toFixed(3)}°N / {city.lng.toFixed(3)}°E</span></div>{view==='3d'?<GlobeView onCity={pickCity}/>:<MapContainer center={[city.lat,city.lng]} zoom={7} scrollWheelZoom className="map-view"><TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{cities.map(c=><Marker key={c.name} position={[c.lat,c.lng]} eventHandlers={{click:()=>pickCity(c)}}><Popup>{c.name} · {c.country}</Popup></Marker>)}<Recenter city={city}/></MapContainer>}<div className="world-overlay"><span><Globe2 size={14}/> {view==='3d'?'INTERACTIVE 3D GLOBE':'INTERACTIVE MAP'}</span><span>點擊城市標記探索</span></div></section>
+    <section className="world-card"><div className="world-head"><div><span className="live-dot"/> LIVE WORLD VIEW <span className="muted">· {city.name}, {city.country}</span></div><span className="coords">{city.lat.toFixed(3)}°N / {city.lng.toFixed(3)}°E</span></div>{view==='3d'?<GlobeView onCity={pickCity} city={city}/>:<MapContainer center={[city.lat,city.lng]} zoom={7} scrollWheelZoom className="map-view"><TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{cities.map(c=><Marker key={c.name} position={[c.lat,c.lng]} eventHandlers={{click:()=>pickCity(c)}}><Popup>{c.name} · {c.country}</Popup></Marker>)}<Recenter city={city}/></MapContainer>}<div className="world-overlay"><span><Globe2 size={14}/> {view==='3d'?'INTERACTIVE 3D GLOBE':'INTERACTIVE MAP'}</span><span>點擊城市標記探索</span></div></section>
     <div className="section-heading"><div><span className="eyebrow">CITY INTELLIGENCE</span><h2>{city.name} 城市資訊</h2></div><select value={city.name} onChange={e=>pickCity(cities.find(c=>c.name===e.target.value)!)}>{cities.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select></div>
     <div className="info-grid"><section className="panel weather-panel"><div className="panel-title"><div><CloudSun size={18}/> 即時天氣</div><span className="live-tag">LIVE</span></div>{weatherBusy?<div className="loading">正在取得天氣資料…</div>:weather?<><div className="weather-main"><div><strong>{Math.round(weather.temperature_2m)}°</strong><span>{weatherLabel}</span></div><Sun size={46}/></div><div className="weather-stats"><div><Droplets/><span>濕度</span><b>{weather.relative_humidity_2m}%</b></div><div><Wind/><span>風速</span><b>{weather.wind_speed_10m} km/h</b></div><div><CloudSun/><span>體感</span><b>{Math.round(weather.apparent_temperature)}°C</b></div></div></>:<div className="loading">天氣資料暫時無法載入</div>}</section>
     <section className="panel forecast-panel"><div className="panel-title"><div><CalendarDays size={18}/> 未來五天天氣預測</div><span className="muted">FORECAST</span></div><div className="forecast-list">{forecast.map((f,i)=><div className="forecast-day" key={f.date}><span>{i===0?'今天':new Date(f.date+'T00:00:00').toLocaleDateString('zh-TW',{weekday:'short'})}</span><span className="forecast-icon">{f.code===0?'☀':f.code<=3?'☁':'🌧'}</span><b>{Math.round(f.max)}°</b><span className="muted">{Math.round(f.min)}°</span><small>{f.rain}%</small></div>)}</div></section></div>
